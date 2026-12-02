@@ -1,6 +1,9 @@
-// Battleground — shared storage, used by both index.html and battledex.html.
+// Battleground — browser storage, used by both index.html and battledex.html.
+// The real BattleDex now lives in Supabase (see battledex-db.js). What stays here:
+// the old local BattleDex (only read to import it into an account), the fight waiting
+// to be saved while its owner signs in, and the recent fight for this tab.
 
-// ---------- BattleDex: saved fights (localStorage, kept across visits) ----------
+// ---------- Old local BattleDex (localStorage), kept only for the one-time import ----------
 const STORAGE_KEY = "battleground.battledex.v1";
 
 // Saved fight shape:
@@ -28,6 +31,61 @@ export function storeFights(fights) {
       error instanceof DOMException &&
       (error.name === "QuotaExceededError" || error.name === "NS_ERROR_DOM_QUOTA_REACHED");
     return isQuota ? "full" : "unavailable";
+  }
+}
+
+export function clearLocalFights() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage blocked: nothing to clear.
+  }
+}
+
+// ---------- One-time import offer: remembers who said "not now" ----------
+const IMPORT_DECLINED_KEY = "battleground.importDeclined.v1";
+
+export function isImportDeclined(userId) {
+  try {
+    return localStorage.getItem(IMPORT_DECLINED_KEY) === userId;
+  } catch {
+    return false;
+  }
+}
+
+export function declineImport(userId) {
+  try {
+    localStorage.setItem(IMPORT_DECLINED_KEY, userId);
+  } catch {
+    // Storage blocked: the offer will just show again next time.
+  }
+}
+
+// ---------- Fight waiting to be saved while its owner signs in (localStorage) ----------
+// localStorage, not sessionStorage, because a magic link may open in a new tab.
+const PENDING_SAVE_KEY = "battleground.pendingSave.v1";
+const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+// Returns true if the fight was stashed.
+export function stashPendingSave(fight) {
+  try {
+    localStorage.setItem(PENDING_SAVE_KEY, JSON.stringify({ stashedAt: Date.now(), fight }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Returns the waiting fight (and forgets it), or null if there's none or it's over a day old.
+export function takePendingSave() {
+  try {
+    const raw = localStorage.getItem(PENDING_SAVE_KEY);
+    localStorage.removeItem(PENDING_SAVE_KEY);
+    if (!raw) return null;
+    const { stashedAt, fight } = JSON.parse(raw);
+    return Date.now() - stashedAt < PENDING_MAX_AGE_MS ? fight : null;
+  } catch {
+    return null;
   }
 }
 

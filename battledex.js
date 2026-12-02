@@ -1,6 +1,8 @@
 // Battleground — BattleDex page (battledex.html): the hall of saved bouts, as trading cards.
 
-import { loadFights, storeFights, loadRecentFight } from "./storage.js";
+import { loadFights, storeFights, clearLocalFights, loadRecentFight, isImportDeclined, declineImport } from "./storage.js";
+import { isConfigured, getCurrentUser, onAuthChange, openSignIn, mountAccountButton } from "./auth.js";
+import { listFights, saveFight, deleteFight as deleteSavedFight } from "./battledex-db.js";
 
 const list = document.getElementById("battledex-list");
 const emptyMessage = document.getElementById("battledex-empty");
@@ -10,7 +12,17 @@ const backToFightLink = document.getElementById("back-to-fight-btn");
 const searchInput = document.getElementById("dex-search");
 const sortButtons = document.querySelectorAll(".sort-btn");
 
+const signedOutPanel = document.getElementById("battledex-signedout");
+const signedInPanel = document.getElementById("battledex-signedin");
+const loadingMessage = document.getElementById("battledex-loading");
+const errorMessage = document.getElementById("battledex-error");
+const importBanner = document.getElementById("import-banner");
+const importText = document.getElementById("import-text");
+const importButton = document.getElementById("import-btn");
+const importDeclineButton = document.getElementById("import-decline-btn");
+
 let sortMode = "newest"; // "newest" | "az" | "oldest"
+let fights = []; // the signed-in user's fights, from Supabase
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -116,7 +128,7 @@ function createCard(fight) {
   deleteButton.className = "dex-delete";
   deleteButton.setAttribute("aria-label", `Delete ${fight.fighter1} vs ${fight.fighter2}`);
   deleteButton.append(createIcon(TRASH, 18));
-  deleteButton.addEventListener("click", () => deleteFight(fight.id));
+  deleteButton.addEventListener("click", () => deleteFight(fight, deleteButton));
 
   foot.append(createIcon(LAUREL), winner, deleteButton);
 
@@ -144,7 +156,6 @@ function matchesSearch(fight, query) {
 }
 
 function renderBattledex() {
-  const fights = loadFights();
   countEl.textContent = String(fights.length);
   emptyMessage.hidden = fights.length > 0;
 
@@ -155,10 +166,108 @@ function renderBattledex() {
   list.replaceChildren(...shown.map(createCard));
 }
 
-function deleteFight(id) {
-  storeFights(loadFights().filter((fight) => fight.id !== id));
-  renderBattledex();
+function showError(text) {
+  errorMessage.textContent = text;
+  errorMessage.hidden = false;
 }
+
+async function deleteFight(fight, button) {
+  button.disabled = true;
+  errorMessage.hidden = true;
+  try {
+    await deleteSavedFight(fight);
+    fights = fights.filter((other) => other.id !== fight.id);
+    renderBattledex();
+  } catch (error) {
+    console.error("Deleting the fight failed:", error);
+    button.disabled = false;
+    showError("The record refused to be erased! Try again in a moment.");
+  }
+}
+
+// Load the signed-in user's BattleDex, or show the sign-in screen.
+async function showForUser(user) {
+  errorMessage.hidden = true;
+  importBanner.hidden = true;
+
+  if (!user) {
+    fights = [];
+    signedInPanel.hidden = true;
+    signedOutPanel.hidden = false;
+    countEl.textContent = "0";
+    return;
+  }
+
+  signedOutPanel.hidden = true;
+  signedInPanel.hidden = false;
+  emptyMessage.hidden = true;
+  noMatchMessage.hidden = true;
+  list.replaceChildren();
+  loadingMessage.hidden = false;
+
+  try {
+    fights = await listFights();
+    renderBattledex();
+  } catch (error) {
+    console.error("Loading the BattleDex failed:", error);
+    showError("The scrolls are stuck in the archive! Reload the page to try again.");
+  } finally {
+    loadingMessage.hidden = true;
+  }
+
+  offerImport(user);
+}
+
+// ---------- One-time import of fights saved in this browser before accounts ----------
+function offerImport(user) {
+  const localFights = loadFights();
+  if (localFights.length === 0 || isImportDeclined(user.id)) return;
+
+  const n = localFights.length;
+  importText.textContent =
+    `This browser still holds ${n} bout${n === 1 ? "" : "s"} from before you had an account. ` +
+    "Bring them into your BattleDex so they follow you everywhere?";
+  importBanner.hidden = false;
+}
+
+importButton.addEventListener("click", async () => {
+  importButton.disabled = true;
+  importDeclineButton.disabled = true;
+  importText.textContent = "Carrying the old records into the hall…";
+
+  // Oldest first, keeping each fight's original date.
+  const failed = [];
+  for (const fight of [...loadFights()].reverse()) {
+    try {
+      await saveFight(fight);
+    } catch (error) {
+      console.error(`Importing "${fight.fighter1} vs ${fight.fighter2}" failed:`, error);
+      failed.push(fight);
+    }
+  }
+
+  importButton.disabled = false;
+  importDeclineButton.disabled = false;
+
+  if (failed.length === 0) {
+    clearLocalFights();
+    importBanner.hidden = true;
+  } else {
+    // Keep only what didn't make it, newest first, so a retry picks up where this left off.
+    storeFights(failed.reverse());
+    importText.textContent =
+      `${failed.length} bout${failed.length === 1 ? "" : "s"} wouldn't budge. ` +
+      "They're still safe in this browser. Try again?";
+  }
+
+  showForUser(await getCurrentUser());
+});
+
+importDeclineButton.addEventListener("click", async () => {
+  const user = await getCurrentUser();
+  if (user) declineImport(user.id);
+  importBanner.hidden = true;
+});
 
 searchInput.addEventListener("input", renderBattledex);
 
@@ -175,4 +284,14 @@ for (const button of sortButtons) {
 // Only offer "Back to recent bout" when this tab has a recent fight to return to.
 backToFightLink.hidden = loadRecentFight() === null;
 
-renderBattledex();
+document.getElementById("battledex-signin-btn").addEventListener("click", () => {
+  openSignIn({ reason: "Sign in to open your BattleDex on any device." });
+});
+
+if (isConfigured) {
+  mountAccountButton(document.getElementById("account-slot"));
+  getCurrentUser().then(showForUser);
+  onAuthChange(showForUser);
+} else {
+  showForUser(null);
+}

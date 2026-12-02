@@ -16,9 +16,11 @@
     <!-- View 1: Pick your fighters -->
     <section id="view-input" class="view view-input" aria-labelledby="input-title">
       <div class="topbar topbar-end">
+        <!-- Filled by auth.js: "SIGN IN", or the signed-in user's initial. -->
+        <div id="account-slot" class="account-slot"></div>
         <a href="battledex.html" class="icon-btn" aria-label="Open BattleDex">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v13"></path><path d="M6 3a2 2 0 0 0-2 2v1h4"></path><path d="M8 5v14a2 2 0 0 1-2 2"></path><path d="M6 21h12a2 2 0 0 0 2-2v-1H10v1a2 2 0 0 1-2 2"></path><path d="M11 8h5M11 11h5"></path></svg>
-          <span id="battledex-count" class="count-badge">0</span>
+          <span id="battledex-count" class="count-badge" hidden>0</span>
         </a>
       </div>
 

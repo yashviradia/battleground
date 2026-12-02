@@ -1,7 +1,9 @@
 // Battleground — main page (index.html): the fight flow and saving to the BattleDex.
 // The BattleDex itself lives on battledex.html (see battledex.js).
 
-import { loadFights, storeFights, saveRecentFight, loadRecentFight } from "./storage.js";
+import { saveRecentFight, loadRecentFight, stashPendingSave, takePendingSave } from "./storage.js";
+import { isConfigured, getCurrentUser, onAuthChange, openSignIn, mountAccountButton } from "./auth.js";
+import { saveFight, countFights } from "./battledex-db.js";
 
 // ---------- Views ----------
 const views = {
@@ -262,25 +264,26 @@ document.getElementById("try-again-btn").addEventListener("click", () => {
 // Saving to the BattleDex (storage helpers live in storage.js)
 // =====================================================================
 
-const THUMBNAIL_SIZE = 256;
+// Saved art is shrunk to fit this box: sharp on the cards, small in storage.
+const SAVED_IMAGE_SIZE = 512;
 
-// Shrink a data-URL image to fit THUMBNAIL_SIZE x THUMBNAIL_SIZE to save storage space.
+// Shrink a data-URL image to fit SAVED_IMAGE_SIZE x SAVED_IMAGE_SIZE.
 function downsizeImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const scale = Math.min(1, THUMBNAIL_SIZE / Math.max(img.width, img.height));
+      const scale = Math.min(1, SAVED_IMAGE_SIZE / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
 
       // Prefer WebP; browsers that can't encode WebP fall back to PNG, so use JPEG instead.
-      let thumb = canvas.toDataURL("image/webp", 0.8);
-      if (!thumb.startsWith("data:image/webp")) {
-        thumb = canvas.toDataURL("image/jpeg", 0.8);
+      let shrunk = canvas.toDataURL("image/webp", 0.85);
+      if (!shrunk.startsWith("data:image/webp")) {
+        shrunk = canvas.toDataURL("image/jpeg", 0.85);
       }
-      resolve(thumb);
+      resolve(shrunk);
     };
     img.onerror = () => reject(new Error("Could not load image to downsize."));
     img.src = src;
@@ -311,49 +314,88 @@ function showSaveMessage(text) {
   saveMessage.hidden = false;
 }
 
-saveButton.addEventListener("click", async () => {
-  if (!currentFight) return;
-
-  setSaveButton("saving");
-
-  const fightToSave = currentFight;
-  const [imageA, imageB] = await Promise.all([
-    shrinkForStorage(fightToSave.imageA),
-    shrinkForStorage(fightToSave.imageB),
-  ]);
-
-  const saved = {
-    id: crypto.randomUUID?.() ?? String(Date.now()),
-    savedAt: new Date().toISOString(),
-    fighter1: fightToSave.fighter1,
-    fighter2: fightToSave.fighter2,
-    winner: fightToSave.winner,
-    winnerName: fightToSave.winnerName,
-    reasoning: fightToSave.reasoning,
+// The fight as it gets saved: names, verdict and shrunk art.
+async function prepareForSaving(fight) {
+  const [imageA, imageB] = await Promise.all([shrinkForStorage(fight.imageA), shrinkForStorage(fight.imageB)]);
+  return {
+    fighter1: fight.fighter1,
+    fighter2: fight.fighter2,
+    winner: fight.winner,
+    winnerName: fight.winnerName,
+    reasoning: fight.reasoning,
     imageA,
     imageB,
   };
+}
 
-  const result = storeFights([saved, ...loadFights()]);
-
-  if (result === "ok") {
-    fightToSave.saved = true;
-    saveRecentFight(fightToSave);
-    setSaveButton("saved");
+// Save `prepared` to the signed-in user's BattleDex and update the button for `fight`.
+async function saveToAccount(fight, prepared) {
+  setSaveButton("saving");
+  try {
+    await saveFight(prepared);
+    fight.saved = true;
+    saveRecentFight(fight);
+    if (fight === currentFight) setSaveButton("saved");
     showSaveMessage("Carved into the hall of champions! A legend is preserved.");
     updateBattledexCount();
-  } else {
-    setSaveButton("ready");
-    showSaveMessage(
-      result === "full"
-        ? "The hall of champions is full to the rafters! Retire some old bouts to make room for new legends."
-        : "This browser has sealed the BattleDex vault! The bout couldn't be inscribed."
-    );
+  } catch (error) {
+    console.error("Saving the fight failed:", error);
+    if (fight === currentFight) setSaveButton("ready");
+    showSaveMessage("The stonemason dropped his chisel! The bout couldn't be inscribed. Try again in a moment.");
   }
+}
+
+saveButton.addEventListener("click", async () => {
+  if (!currentFight) return;
+  const fight = currentFight;
+
+  if (!isConfigured) {
+    showSaveMessage("The BattleDex vault isn't built yet (accounts aren't set up).");
+    return;
+  }
+
+  setSaveButton("saving");
+  const prepared = await prepareForSaving(fight);
+  const user = await getCurrentUser();
+
+  if (user) {
+    await saveToAccount(fight, prepared);
+    return;
+  }
+
+  // Signed out: keep the fight safe, sign in, and finish the save when they come back.
+  setSaveButton("ready");
+  if (!stashPendingSave(prepared)) {
+    showSaveMessage("This browser has sealed its vaults, so the bout can't wait while you sign in.");
+    return;
+  }
+  openSignIn({ reason: "Sign in to inscribe this bout. It'll be saved the moment you're back." });
 });
 
-function updateBattledexCount() {
-  battledexCount.textContent = String(loadFights().length);
+// After signing in, save the fight that was waiting (if any) and show it.
+async function finishPendingSave() {
+  const pending = takePendingSave();
+  if (!pending) return;
+
+  // Show the waiting fight's result so the user sees what's being saved.
+  if (!currentFight || currentFight.fighter1 !== pending.fighter1 || currentFight.fighter2 !== pending.fighter2) {
+    showResult(pending.fighter1, pending.fighter2, pending);
+  }
+  await saveToAccount(currentFight, pending);
+}
+
+async function updateBattledexCount() {
+  if (!isConfigured || !(await getCurrentUser())) {
+    battledexCount.hidden = true;
+    return;
+  }
+  try {
+    battledexCount.textContent = String(await countFights());
+    battledexCount.hidden = false;
+  } catch (error) {
+    console.error("Couldn't count saved fights:", error);
+    battledexCount.hidden = true;
+  }
 }
 
 // ---------- Restore the recent fight (linked from the BattleDex page) ----------
@@ -366,4 +408,15 @@ if (location.hash === "#recent") {
   history.replaceState(null, "", location.pathname);
 }
 
-updateBattledexCount();
+// ---------- Accounts ----------
+mountAccountButton(document.getElementById("account-slot"));
+
+getCurrentUser().then(async (user) => {
+  if (user) await finishPendingSave();
+  updateBattledexCount();
+});
+
+onAuthChange(async (user) => {
+  if (user) await finishPendingSave();
+  updateBattledexCount();
+});

@@ -21,6 +21,8 @@
           <h1 id="battledex-title" class="dex-title carved">BATTLEDEX</h1>
           <p class="dex-sub">Hall of champions · <span id="battledex-count">0</span> bouts recorded</p>
         </div>
+        <!-- Filled by auth.js: "SIGN IN", or the signed-in user's initial. -->
+        <div id="account-slot" class="account-slot dex-account"></div>
       </div>
 
       <div class="greek-key greek-key-dim" aria-hidden="true"></div>
@@ -30,6 +32,24 @@
         BACK TO RECENT BOUT
       </a>
 
+      <!-- Shown when signed out (or accounts aren't set up): the BattleDex lives in your account. -->
+      <div id="battledex-signedout" class="dex-gate marble" hidden>
+        <p class="oracle-label">THE HALL IS SEALED</p>
+        <h2 class="dex-gate-title">Sign in to see your saved fights</h2>
+        <p class="dex-gate-text">Your BattleDex lives in your account, so it follows you to every device.</p>
+        <button type="button" id="battledex-signin-btn" class="btn btn-bronze btn-tall">SIGN IN</button>
+      </div>
+
+      <!-- Offered once after signing in, when this browser still holds fights from before accounts. -->
+      <div id="import-banner" class="dex-import" role="region" aria-label="Import fights from this browser" hidden>
+        <p id="import-text" class="dex-import-text"></p>
+        <div class="dex-import-actions">
+          <button type="button" id="import-btn" class="btn btn-bronze">BRING THEM IN</button>
+          <button type="button" id="import-decline-btn" class="btn btn-outline">NOT NOW</button>
+        </div>
+      </div>
+
+      <div id="battledex-signedin" class="dex-body" hidden>
       <div class="dex-tools">
         <div class="dex-search">
           <label for="dex-search">SEARCH THE RECORDS</label>
@@ -42,6 +62,8 @@
         </div>
       </div>
 
+      <p id="battledex-loading" class="dex-empty" hidden>Unrolling the scrolls…</p>
+      <p id="battledex-error" class="form-message" role="alert" hidden></p>
       <p id="battledex-empty" class="dex-empty" hidden>
         The hall stands empty! Enter the arena, stage a bout, and inscribe it in your BattleDex to honour your first champion.
       </p>
@@ -50,6 +72,7 @@
       </p>
 
       <ol id="battledex-list" class="dex-grid"></ol>
+      </div>
     </section>
   </main>
 

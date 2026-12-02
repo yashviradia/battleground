@@ -30,12 +30,44 @@ const VerdictSchema = z.object({
 });
 
 // ---------- Rate limiting: 5 requests per minute per IP ----------
-// In-memory for now. Each running serverless instance keeps its own counter,
-// so on live Vercel this is best-effort. Swap for a shared store (e.g. Redis) later.
+// The real limit is shared across every serverless instance: a Supabase function
+// (check_rate_limit in supabase/schema.sql) counts each IP's recent requests.
+// If Supabase isn't configured or can't be reached, fall back to a per-instance
+// in-memory counter so fights keep working.
 const RATE_LIMIT = 5;
 const WINDOW_MS = 60_000;
+const RATE_LIMIT_TIMEOUT_MS = 3000;
+
+// Returns { allowed, retryAfterSec? }, or null if the shared limiter is unavailable.
+async function checkSharedRateLimit(ip) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) return null;
+
+  // New-style keys (sb_secret_...) go only in "apikey"; legacy service_role JWTs also need "Authorization".
+  const headers = { apikey: key, "Content-Type": "application/json" };
+  if (!key.startsWith("sb_")) headers.Authorization = `Bearer ${key}`;
+
+  try {
+    const response = await fetch(`${url}/rest/v1/rpc/check_rate_limit`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ p_ip: ip, p_limit: RATE_LIMIT, p_window_seconds: WINDOW_MS / 1000 }),
+      signal: AbortSignal.timeout(RATE_LIMIT_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new Error(`${response.status} ${await response.text()}`);
+    }
+    const waitSec = Number(await response.json());
+    return waitSec > 0 ? { allowed: false, retryAfterSec: waitSec } : { allowed: true };
+  } catch (error) {
+    console.error("Shared rate limit check failed, using in-memory fallback:", error.message ?? error);
+    return null;
+  }
+}
 const requestLog = new Map(); // ip -> array of request timestamps
 
+// Fallback limiter: each running serverless instance keeps its own counter (best-effort).
 function checkRateLimit(ip) {
   const now = Date.now();
   const recent = (requestLog.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
@@ -138,7 +170,8 @@ export default async function handler(req, res) {
   }
 
   // 1. Rate limit
-  const limit = checkRateLimit(getClientIp(req));
+  const ip = getClientIp(req);
+  const limit = (await checkSharedRateLimit(ip)) ?? checkRateLimit(ip);
   if (!limit.allowed) {
     res.setHeader("Retry-After", String(limit.retryAfterSec));
     return res.status(429).json({

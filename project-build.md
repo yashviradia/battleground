@@ -168,17 +168,36 @@ Instead of only polishing the verdict UI, this stage hands the entire app to Cla
 
 ---
 
+## Stage 10 — Accounts, cloud BattleDex, shared rate limit
+
+**Goal:** saved fights live in each user's account and sync across devices. Fights stay open to everyone.
+
+**Decisions:**
+- **Supabase** for everything: Postgres (the `fights` table), Auth, and Storage (the private `fight-art` bucket).
+- **Sign-in:** Google, or a magic link by email. No passwords.
+- **Private BattleDex:** row-level security means each user can only read, add and delete their own fights and art.
+- **Fights need no account.** Saving does. Clicking Save while signed out keeps the fight in `localStorage`, opens sign-in, and finishes the save when the user is back.
+- **The browser talks to Supabase directly** (supabase-js from a CDN). `api/fight.js` stays the only server function.
+- **Art** is saved at 512px WebP as files at `<user id>/<fight id>/a.webp` and `b.webp`. The BattleDex shows them through signed URLs that last an hour.
+- **Rate limit:** 5 fights a minute per IP, counted by the `check_rate_limit` function in Supabase, so every serverless instance shares the count. If Supabase can't be reached, it falls back to a per-instance in-memory counter.
+- **Old local fights:** after signing in, the BattleDex offers once to import them. The local copy is cleared once the import succeeds.
+
+**Files:** `config.js` (public Supabase URL and publishable key), `auth.js` (client, sign-in dialog, account button), `battledex-db.js` (save, list, count, delete), `supabase/schema.sql` (tables, security rules, bucket, rate-limit function).
+
+**One-time setup:**
+1. Create a Supabase project. In the SQL Editor, run all of `supabase/schema.sql`.
+2. In `config.js`, fill in `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (Project Settings → API Keys).
+3. In Vercel (and `.env` locally), set `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. The secret key must never go in `config.js`.
+4. Supabase → Authentication → URL Configuration: set the Site URL to the live site, and add `http://localhost:3000/**` and `https://<your-site>/**` to the Redirect URLs.
+5. Google sign-in: in Google Cloud Console, create an OAuth client (type "Web application"). Add Supabase's callback URL (shown in Supabase → Authentication → Sign In / Providers → Google) as an authorized redirect URI. Then paste the client ID and secret into that Supabase page and enable the provider.
+
+**Done when:** a signed-out user can fight; Save asks them to sign in and then saves; the same fights appear when signing in on another device; one user can't see another's fights; old local fights import once; the 6th fight in a minute is refused on the live site.
+
+---
+
 ## Later — after the MVP
 
 Not part of the first version. Tackle these one at a time, after Stage 9.
 
-### Rate limiting — 5 requests per minute per IP
-- Limit `/api/verdict` and `/api/image` to 5 requests per minute per IP.
-- Note: serverless functions don't share memory between requests, so the counter needs a small shared store (e.g. a Redis-style key-value service that works with Vercel).
-
 ### Quick re-fight
 - Let people pick fighters from fights already saved in the BattleDex, instead of typing new names.
-
-### Real backend and sync across devices
-- Add user accounts so each person has their own BattleDex.
-- Move saved fights and images from localStorage into a database and file storage, so they sync across devices.

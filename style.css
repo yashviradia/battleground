@@ -1415,3 +1415,216 @@ input {
     box-shadow: 0 0 0 4px #D4A73A, 0 0 0 6px #4A3210, 0 0 34px 12px rgba(232, 180, 70, 0.65);
   }
 }
+
+/* =====================================================================
+   Accounts: sign-in button, account seal, sign-in dialog
+   ===================================================================== */
+
+.account-slot {
+  display: flex;
+  align-items: center;
+}
+
+.topbar-end {
+  gap: 12px;
+}
+
+.btn-small {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+}
+
+.account-btn {
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 18px;
+}
+
+.signin {
+  width: min(92vw, 400px);
+  padding: 18px 22px 22px;
+  border: 2px solid var(--line);
+  border-top: 6px solid var(--gold);
+  outline: 1px solid var(--gold);
+  outline-offset: 3px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+}
+
+.signin::backdrop {
+  background: rgba(14, 11, 8, 0.78);
+}
+
+.signin[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.signin-close-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px -10px -18px 0;
+}
+
+.signin-close {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: none;
+  color: var(--text-dark-soft);
+  cursor: pointer;
+}
+
+.signin-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.signin-why {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text-dark-soft);
+}
+
+.signin-methods,
+.signin-account,
+.signin-email {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.signin-methods[hidden],
+.signin-account[hidden] {
+  display: none;
+}
+
+.signin-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0;
+  font-style: italic;
+  color: var(--text-dark-soft);
+}
+
+.signin-or::before,
+.signin-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+.signin-email label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: var(--text-dark-soft);
+}
+
+.signin-email input {
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--parchment);
+  font-family: var(--font-body);
+  font-size: 18px;
+  color: var(--text-dark);
+}
+
+.signin .btn-outline {
+  background: transparent;
+  border-color: var(--bronze-dark);
+  color: var(--bronze-dark);
+}
+
+.signin-status {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--text-dark-soft);
+}
+
+.signin-status.is-error {
+  border-color: var(--red-line);
+  color: var(--red-dark);
+}
+
+/* =====================================================================
+   BattleDex: account, sign-in gate, import banner
+   ===================================================================== */
+
+.dex-account {
+  margin-left: auto;
+}
+
+.dex-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dex-gate {
+  max-width: 460px;
+  width: 100%;
+  margin: 12px auto 0;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 2px solid var(--line);
+  border-top: 6px solid var(--gold);
+  outline: 1px solid var(--gold);
+  outline-offset: 3px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6);
+}
+
+.dex-gate-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.dex-gate-text {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--text-dark-soft);
+}
+
+.dex-import {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--gold);
+  background: rgba(33, 25, 19, 0.85);
+}
+
+.dex-import-text {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text-soft);
+}
+
+.dex-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
