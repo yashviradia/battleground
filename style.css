@@ -401,9 +401,14 @@ input {
   flex-direction: column;
 }
 
+/* The medal sits in its own gap between the two boxes, never over them.
+   The margin clears its 5px gold ring and the boxes' 4px outline. */
 .challengers .medal {
   align-self: center;
-  margin: -20px 0;
+  width: 52px;
+  height: 52px;
+  margin: 14px 0;
+  font-size: 18px;
 }
 
 .challenger {
@@ -436,11 +441,7 @@ input {
 }
 
 .challenger-body {
-  padding: 14px 14px 24px;
-}
-
-.challenger-body-low {
-  padding: 24px 14px 14px;
+  padding: 14px;
 }
 
 .challenger input {
